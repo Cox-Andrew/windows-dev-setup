@@ -4,274 +4,211 @@ This is my ([@cox-andrew](https://github.com/cox-andrew)) assortment of tips (**
 
 ---
 
-You will probably need to relog or `refreshenv` after installing these tools to get them to show on `PATH` correctly.
+You will probably need to restart your terminal (or sign out/in) after installing new tools so `PATH` updates take effect.
 
 ---
 
-## Chocolatey
+## Package Manager (`winget`)
 
-- Package manager for Windows - alternatively look into [winget](https://learn.microsoft.com/en-us/windows/package-manager/winget/)
-- [Install](https://chocolatey.org/install)
+- [winget](https://learn.microsoft.com/en-us/windows/package-manager/winget/) is Microsoft's built-in package manager for Windows (ships with Windows 11, or via **App Installer** on the Microsoft Store).
+- Useful commands:
+  - `winget search <name>` — find package IDs
+  - `winget install <id>` — install a package
+  - `winget upgrade --all` — update installed packages
 
-## PowerShell Core
+## PowerShell 7
 
-- Improved cross-platform PowerShell
-- `choco install powershell-core`
+- Modern cross-platform PowerShell (much nicer than legacy Windows PowerShell 5.1)
+- `winget install Microsoft.PowerShell`
+- Install `posh-git` for git tab completion:
+  - `Install-Module posh-git -Scope CurrentUser`
+- Allow local profile/scripts to run if needed:
+  - `Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser`
+- Customise your startup script `$PROFILE` using [Microsoft.PowerShell_profile.ps1](Microsoft.PowerShell_profile.ps1):
+  - Copy it to `$PROFILE`, or symlink it from this repo (requires Developer Mode or an elevated shell):
+    ```powershell
+    New-Item -ItemType SymbolicLink -Path $PROFILE -Target "$PWD\Microsoft.PowerShell_profile.ps1"
+    ```
+  - **What's included in the profile:**
+    - **Custom prompt:** displays last-command execution time, red/green username for admin vs. standard shells, and emits OSC `9;9` so Windows Terminal tracks the current directory (enabling duplicate-pane in the same folder)
+    - **Integrations:** `posh-git` tab completion, `fnm` auto-switching on `cd`, SSH host autocomplete from `~\.ssh\config`, and `Ctrl+D` to exit
+    - **Helpers & aliases:**
+      - `cwd` (`Copy-Path`) — copy current working directory to clipboard
+      - `rmrf` (`Remove-Force`) — recursive force delete
+      - `prune` (`Prune-LocalBranches`) — fetches, prunes, and interactively deletes local branches whose remote is gone
+      - `New-Link <target> <link>` — quick symlink helper
+      - `nano` — exposes Git for Windows' bundled `nano.exe`
+      - `Move-ScreenshotToPhone` — pushes your latest Windows screenshot to an Android device over ADB
+    - **Roaming / network-drive Documents workaround:** automatically redirects `PSModulePath` to `%LOCALAPPDATA%\PowerShell\Modules` if a UNC path (`\\*`) is detected, avoiding slow module loads on network-backed profiles
 
-## Windows Terminal
+## Windows Terminal & Nerd Fonts
 
 - Best Windows terminal emulator imo
-- `choco install microsoft-windows-terminal`
-- Customise start-up script `$PROFILE`
-
-<!-- TODO: add reference to file and update file -->
-
-```powershell
-# Chocolatey profile
-$ChocolateyProfile = "$env:ChocolateyInstall\helpers\chocolateyProfile.psm1"
-if (Test-Path($ChocolateyProfile)) {
-  Import-Module "$ChocolateyProfile"
-}
-
-$ESC = [char]27
-
-# Custom prompt
-function prompt {
-  $currentPrincipal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
-  $admin = $currentPrincipal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-  "$ESC$($admin ? '[91m' : '[92m')$env:USERNAME$ESC[96m@$env:COMPUTERNAME $ESC[92m$(if ($pwd.ToString() -eq $HOME) {"~"} else {Split-Path -Path $pwd -Leaf})$ESC[0m$('>' * ($nestedPromptLevel + 1)) "
-}
-
-# Register ssh autocomplete
-Register-ArgumentCompleter -Native -CommandName ssh,scp,sftp -ScriptBlock {
-  param($wordToComplete, $commandAst, $cursorPosition)
-  $hosts = Select-String -Path ${Env:USERPROFILE}\.ssh\config -Pattern "(?<=^Host ).*" -AllMatches `
-  | ForEach-Object { $_.Matches } `
-  | ForEach-Object { $_.Value }
-
-  $hosts `
-  | Where-Object { $_ -like "${wordToComplete}*" } `
-  | ForEach-Object { [System.Management.Automation.CompletionResult]::new($_, $_, [System.Management.Automation.CompletionResultType]::ParameterValue, $_) }
-}
-
-# Exit shortcut
-Set-PSReadlineKeyHandler -Chord Ctrl+d -Function DeleteCharOrExit
-
-# Copy working directory to clipboard alias
-Function Copy-Path {
-  $path = Get-Location
-  $path | Set-Clipboard
-  Write-Host "Copied $ESC[92m$path$ESC[0m to clipboard"
-}
-Set-Alias -Name cwd -Value Copy-Path -Description "Copy working directory to clipboard"
-```
-
-- [Add Git Bash](https://stackoverflow.com/questions/56839307/adding-git-bash-to-the-new-windows-terminal)
-
-## AutoHotKey
-
-- `choco install autohotkey`
-- Used for useful key binds such as launching Windows Terminal
-- Place scripts in `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup` to run on login
-
-<!-- TODO: add reference to file and update file -->
-
-```autohotkey
-#NoEnv  ; Recommended for performance and compatibility with future AutoHotkey releases.
-; #Warn  ; Enable warnings to assist with detecting common errors.
-SendMode Input  ; Recommended for new scripts due to its superior speed and reliability.
-SetWorkingDir %A_ScriptDir%  ; Ensures a consistent starting directory.
-#SingleInstance Force
-
-pinned := false
-
-; Suspend/resume process utils
-ProcessSuspend(pid) {
-    handle := DllCall("OpenProcess", "uInt", 0x1F0FFF, "Int", 0, "Int", pid)
-    If !handle
-        Return -1
-    DllCall("ntdll.dll\NtSuspendProcess", "Int", handle)
-    DllCall("CloseHandle", "Int", handle)
-}
-
-ProcessResume(pid) {
-    handle := DllCall("OpenProcess", "uInt", 0x1F0FFF, "Int", 0, "Int", pid)
-    If !handle
-        Return -1
-    DllCall("ntdll.dll\NtResumeProcess", "Int", handle)
-    DllCall("CloseHandle", "Int", handle)
-}
-
-ProcessSuspended(pid) {
-    For thread in ComObjGet("winmgmts:").ExecQuery("Select * from Win32_Thread WHERE ProcessHandle = " pid)
-        If (thread.ThreadWaitReason != 5)
-            Return False
-    Return True
-}
-
-; ================================= hot keys ==================================
-
-; Media keys
-<^>!j:: Send,  {Media_Prev}
-<^>!k:: Send,  {Media_Play_Pause}
-<^>!l:: Send,  {Media_Next}
-<^>!,:: Send,  {Volume_Down}
-<^>!.:: Send,  {Volume_Up}
-<^>!m:: Send,  {Volume_Mute}
-
-; ============================= disabled in game ==============================
-#IfWinNotActive ahk_class Tiger D3D Window
-
-; Terminal
-^!t::   Run,   wt
-^!+t::  Run,   schtasks /Run /TN "\UAC\wt",, hide
-
-; Sleep PC
-^!+s:: DllCall("PowrProf\SetSuspendState", "Int", 0, "Int", 0, "Int", 0)
-
-; Wake desktop
-^!+p::  Run, wol.bat, , Hide
-
-; Pin windows
-; ^!SPACE::
-;     Winset,    Alwaysontop, , A
-;     pinned := !pinned
-;     TrayTip,   % "Window " . (pinned ? "" : "un") . "pinned", Press ctrl+alt+space to toggle, , 0x11
-; Return
-
-; Dark/Light Mode Toggle
-^!+l::
-    ; Get the current light mode status
-    RegRead, isLightmode, HKCU, SOFTWARE\Microsoft\Windows\CurrentVersion\Themes\Personalize, SystemUsesLightTheme
-    If isLightmode {
-        ; Switch to dark theme
-        RegWrite, Reg_Dword, HKCU, SOFTWARE\Microsoft\Windows\CurrentVersion\Themes\Personalize, SystemUsesLightTheme, 0
-        RegWrite, Reg_Dword, HKCU, SOFTWARE\Microsoft\Windows\CurrentVersion\Themes\Personalize, AppsUseLightTheme, 0
-    } Else {
-        ; Switch to light theme
-        RegWrite, Reg_Dword, HKCU, SOFTWARE\Microsoft\Windows\CurrentVersion\Themes\Personalize, SystemUsesLightTheme, 1
-        RegWrite, Reg_Dword, HKCU, SOFTWARE\Microsoft\Windows\CurrentVersion\Themes\Personalize, AppsUseLightTheme, 1
-    }
-    ; Refresh the user settings
-    Run, RUNDLL32.EXE USER32.DLL`, UpdatePerUserSystemParameters `,2 `,True
-Return
-
-; Remote Desktop middle mouse fix
-<#F22::MButton  ; Left Win + F22
-<#<^F22::MButton  ; Left Win + Left Ctrl + F22
-
-; Suspend/Resume Cemu
-^!+o::
-    Process, Exist, Cemu.exe
-    pid := Errorlevel
-    If ProcessSuspended(pid) {
-        ProcessResume(pid)
-    } Else {
-        ProcessSuspend(pid)
-    }
-Return
-
-#IfWinNotActive ; ahk_class Tiger D3D Window
-```
-
-- To make the Windows Terminal shortcut work we need to create a scheduled task
-  - Fill in `MACHINE\USERNAME` with yours in `wt.xml`
-  - import `wt.xml` into Task Scheduler
-  - correct the user account to run task with
-  - this should have path /UAC/wt
-
-## VSCode
-
-- `choco install vscode`
-- It's basically an IDE at this point.
-- Here are a list of essential/great extensions (excludes language specific):
-  - [ms-vscode-remote.remote-ssh](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-ssh)
-  - [ms-vscode-remote.remote-ssh-edit](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-ssh-edit)
-  - [ms-vscode-remote.remote-wsl](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-wsl)
-  - [ms-vscode.remote-explorer](https://marketplace.visualstudio.com/items?itemName=ms-vscode.remote-explorer)
-  - [ms-azuretools.vscode-docker](https://marketplace.visualstudio.com/items?itemName=ms-azuretools.vscode-docker)
-  - [esbenp.prettier-vscode](https://marketplace.visualstudio.com/items?itemName=esbenp.prettier-vscode)
-  - [eamodio.gitlens](https://marketplace.visualstudio.com/items?itemName=eamodio.gitlens)
-  - [Tyriar.sort-lines](https://marketplace.visualstudio.com/items?itemName=Tyriar.sort-lines)
-  - [tomoki1207.pdf](https://marketplace.visualstudio.com/items?itemName=tomoki1207.pdf)
-- Personally recommend the theme One Dark Pro (zhuangtongfa.material-theme)
-
-## Setup OpenSSH
-
-- [Install](https://learn.microsoft.com/en-us/windows-server/administration/openssh/openssh_install_firstuse?tabs=powershell)
-- [Generate private/public keys](https://learn.microsoft.com/en-us/windows-server/administration/openssh/openssh_keymanagement)
-- Configure `~\.ssh\ssh_config`
-- Comment out / remove the `adminstrator_authorized_keys` from `%PROGRAMDATA%\ssh\sshd_config`
-- Set Powershell/bash as default ssh shell
-  - `New-ItemProperty -Path "HKLM:\SOFTWARE\OpenSSH" -Name DefaultShell -Value <shell path> -PropertyType String -Force`
-  - `C:\Program Files\PowerShell\7\pwsh.exe`
-  - `C:\WINDOWS\system32\bash.exe`
-
-## ~~Setup GPG~~ Wouldn't recommend anymore
-
-- `choco install gpg4win`
-- Generate GPG key
-  - `gpg --full-generate-key --expert`
-  - select EDDSA and Curve 25519 (default)
-  - make sure to add a passphrase
-- View key
-  - `gpg --list-secret-keys --keyid-format short`
-- Generate signing sub-key
-  - `gpg --edit-key <key id> --expert`
-  - `addkey`
-  - Select ECC (sign only) and Curve 25519 (default)
-  - `save`
-- Upload public key to GitHub
-  - `gpg --armor --export <key id> | clip`
-  - paste into GitHub GPG key settings
-- Configure git to use GPG
-  - `git config --global commit.gpgsign true`
-  - `git config --global gpg.program <gpg.exe path>`
-- For ease of use increase the GPG key cache timeout
-  - `gpgconf --list-options gpg-agent`
-  - `gpgconf --change-options gpg-agent max-cache-ttl=<lifetime in seconds>`
-  - `gpgconf --reload gpg-agent`
-
-## Git
-
-- `choco install git`
-- Setup git to use OpenSSH
-  - `git config --global core.sshCommand "C:\Windows\System32\OpenSSH\ssh.exe"`
-- Somebody (hey not saying it's you) commit and push credentials? Scrub them from the repo using [BFG Repo-Cleaner](https://rtyley.github.io/bfg-repo-cleaner/)
-- Ensure git uses wincred keyring for credentials
-  - `git config --global credential.helper wincred`
-
-## WSL2
-
-- [Install](https://learn.microsoft.com/en-us/windows/wsl/install)
+- `winget install Microsoft.WindowsTerminal`
+- Set **PowerShell** (PowerShell 7) as your default profile in Settings
+- Git Bash is auto-detected once Git for Windows is installed
+- Useful keybindings in `settings.json`:
+  - `Ctrl+C` / `Ctrl+V` for copy/paste
+  - `Alt+Shift+D` bound to `splitPane` with `"splitMode": "duplicate"` (opens in the same directory thanks to the OSC `9;9` prompt sequence in `$PROFILE`)
+- **Nerd Fonts:** install [JetBrainsMono Nerd Font](https://www.nerdfonts.com/font-downloads) and/or [CaskaydiaCove Nerd Font](https://www.nerdfonts.com/font-downloads) for glyph support and programming ligatures in both Windows Terminal and VS Code
 
 ## PowerToys
 
-- `choco install powertoys`
-- I honestly find this an essential extension to Windows (curtesy of and personally used by the Windows team)
-  - **PowerToys Run:** MacOS like run pop-up `Alt+Space`
-  - **FancyZones:** custom window snapping - especially useful to improve the awful Windows vertical monitor snapping
+- `winget install Microsoft.PowerToys`
+- Essential set of utilities from the Windows team — has largely replaced AutoHotKey for day-to-day tweaks:
+  - **PowerToys Run:** macOS Spotlight-style launcher (`Alt+Space`)
+  - **Always On Top:** pin any window above others (`Win+Ctrl+T`)
+  - **Awake:** keep your machine awake on demand without changing power plans
+  - **Environment Variables:** clean UI for inspecting and editing user/system env vars and `PATH`
+  - **File Explorer add-ons:** preview pane and thumbnails for Markdown, SVG, PDF, source code, etc.
+  - **File Locksmith:** right-click context menu to see which process is locking a file
+  - **Image Resizer:** quick right-click batch image resizing
+  - **PowerRename:** regex-powered bulk file renaming
+  - **FancyZones:** custom window snapping layouts (especially useful on vertical or ultrawide monitors)
+
+## VS Code
+
+- `winget install Microsoft.VisualStudioCode`
+- General / non-language-specific extensions worth installing:
+  - **Remote:**
+    - [ms-vscode-remote.remote-ssh](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-ssh)
+    - [ms-vscode-remote.remote-ssh-edit](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-ssh-edit)
+    - [ms-vscode-remote.remote-wsl](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-wsl)
+    - [ms-vscode.remote-explorer](https://marketplace.visualstudio.com/items?itemName=ms-vscode.remote-explorer)
+    - [github.remotehub](https://marketplace.visualstudio.com/items?itemName=github.remotehub)
+  - **Git & CI:**
+    - [eamodio.gitlens](https://marketplace.visualstudio.com/items?itemName=eamodio.gitlens)
+    - [mhutchie.git-graph](https://marketplace.visualstudio.com/items?itemName=mhutchie.git-graph)
+    - [github.vscode-github-actions](https://marketplace.visualstudio.com/items?itemName=github.vscode-github-actions)
+  - **Editing & Productivity:**
+    - [esbenp.prettier-vscode](https://marketplace.visualstudio.com/items?itemName=esbenp.prettier-vscode)
+    - [editorconfig.editorconfig](https://marketplace.visualstudio.com/items?itemName=editorconfig.editorconfig)
+    - [tyriar.sort-lines](https://marketplace.visualstudio.com/items?itemName=tyriar.sort-lines)
+    - [aaron-bond.better-comments](https://marketplace.visualstudio.com/items?itemName=aaron-bond.better-comments)
+    - [gruntfuggly.todo-tree](https://marketplace.visualstudio.com/items?itemName=gruntfuggly.todo-tree)
+    - [elijah-potter.harper](https://marketplace.visualstudio.com/items?itemName=elijah-potter.harper) (offline grammar/spell checker)
+    - [moshfeu.compare-folders](https://marketplace.visualstudio.com/items?itemName=moshfeu.compare-folders)
+    - [vscodevim.vim](https://marketplace.visualstudio.com/items?itemName=vscodevim.vim)
+    - [adpyke.codesnap](https://marketplace.visualstudio.com/items?itemName=adpyke.codesnap)
+    - [ms-vscode.hexeditor](https://marketplace.visualstudio.com/items?itemName=ms-vscode.hexeditor)
+    - [mechatroner.rainbow-csv](https://marketplace.visualstudio.com/items?itemName=mechatroner.rainbow-csv)
+    - [mikestead.dotenv](https://marketplace.visualstudio.com/items?itemName=mikestead.dotenv)
+    - [hoolby.vscode-tree-file-size](https://marketplace.visualstudio.com/items?itemName=hoolby.vscode-tree-file-size)
+- **Appearance:**
+  - Theme: [SynthWave '84](https://marketplace.visualstudio.com/items?itemName=robbowen.synthwave-vscode) (`robbowen.synthwave-vscode`)
+  - Icons: [Material Icon Theme](https://marketplace.visualstudio.com/items?itemName=pkief.material-icon-theme) (`pkief.material-icon-theme`)
+- **Notable `settings.json` tweaks:**
+
+```json
+{
+  "workbench.colorTheme": "SynthWave '84",
+  "editor.fontFamily": "JetBrainsMono NF, CaskaydiaCove NF, Consolas, 'Courier New', monospace",
+  "editor.fontLigatures": true,
+  "terminal.integrated.fontLigatures.enabled": true,
+  "editor.defaultFormatter": "esbenp.prettier-vscode",
+  "editor.linkedEditing": true,
+  "editor.renderWhitespace": "all",
+  "editor.rulers": [80],
+  "files.autoSave": "onFocusChange",
+  "diffEditor.hideUnchangedRegions.enabled": true,
+  "git.enableSmartCommit": true,
+  "vim.smartRelativeLine": true,
+  "vim.normalModeKeyBindingsNonRecursive": [
+    {
+      "before": ["K"],
+      "commands": ["editor.action.showHover"]
+    }
+  ],
+  "vim.handleKeys": {
+    "<C-d>": true,
+    "<C-s>": false,
+    "<C-z>": false,
+    "<C-p>": false
+  }
+}
+```
+
+## Setup OpenSSH
+
+- [Install OpenSSH client/server](https://learn.microsoft.com/en-us/windows-server/administration/openssh/openssh_install_firstuse?tabs=powershell)
+- [Generate private/public keys](https://learn.microsoft.com/en-us/windows-server/administration/openssh/openssh_keymanagement)
+- Enable and start `ssh-agent` so your keys stay loaded across sessions (run in an elevated PowerShell):
+  ```powershell
+  Set-Service -Name ssh-agent -StartupType Automatic
+  Start-Service ssh-agent
+  ssh-add ~\.ssh\id_ed25519
+  ```
+- Configure host aliases in `~\.ssh\config`
+- If running the OpenSSH server (`sshd`):
+  - Comment out / remove the `administrators_authorized_keys` block at the bottom of `%PROGRAMDATA%\ssh\sshd_config` if you want admin users to use their own `~\.ssh\authorized_keys`
+  - Set PowerShell 7 as the default SSH shell:
+    ```powershell
+    New-ItemProperty -Path "HKLM:\SOFTWARE\OpenSSH" -Name DefaultShell -Value "C:\Program Files\PowerShell\7\pwsh.exe" -PropertyType String -Force
+    ```
+
+## Git
+
+- `winget install Git.Git` (ships with Git Credential Manager and `nano`)
+- Recommended global configuration:
+  ```powershell
+  git config --global core.editor "code --wait"
+  git config --global core.sshCommand "C:/Windows/System32/OpenSSH/ssh.exe"
+  git config --global push.autoSetupRemote true
+  git config --global fetch.prune true
+  ```
+- Somebody (hey, not saying it's you) commit and push credentials? Scrub them from history using [BFG Repo-Cleaner](https://rtyley.github.io/bfg-repo-cleaner/)
+
+## WSL2
+
+- [Install WSL2](https://learn.microsoft.com/en-us/windows/wsl/install) (`wsl --install`)
 
 ## Language Specifics
 
-### Python
+### Python (`uv` + `ruff`)
 
-- Personally I find it easiest to manage Python versions using `pyenv`
-- `choco install pyenv-win`
-- `pyenv update`
-- View available versions with `pyenv install -l`
-  - Then `pyenv install <version>`
-  - Set as global version with `pyenv global <version>`
-- If VSCode doesn't detect `pyenv` interpreters you can add the following to your `settings.json`
-  - "python.venvPath": "~/.pyenv/pyenv-win/versions"
-- **Caution:** for some god-forsaken reason by default, Windows adds Windows store `python` to your path even if it's not installed
-  - Remove this from `%LOCALAPPDATA%\Microsoft\WindowsApps\`
+- Manage Python versions, virtual environments, and dependencies with [uv](https://docs.astral.sh/uv/) (replaces `pyenv`, `venv`, `pip`, and `pipx`):
+  - `winget install astral-sh.uv`
+  - Install a Python version: `uv python install 3.12`
+  - Start a project: `uv init` / `uv add <package>` / `uv run <script>`
+  - Install global CLI tools: `uv tool install <tool>`
+- In VS Code, pair with [Ruff](https://marketplace.visualstudio.com/items?itemName=charliermarsh.ruff) (`charliermarsh.ruff`) for fast linting and formatting, plus `ms-python.python` and Pylance (`"python.analysis.typeCheckingMode": "strict"`).
+- **Caution:** Windows still ships Microsoft Store stub aliases for `python` / `python3` in `%LOCALAPPDATA%\Microsoft\WindowsApps\` by default. Disable them under **Settings → Apps → Advanced app settings → App execution aliases** if they shadow your real Python install.
 
-### NodeJS
+### Node.js (`fnm` + `pnpm`)
 
-- I manage NodeJS versions (as god they change so often) using `nvm`
-- `choco install nvm`
-- `nvm install <latest/lts/version>`
+- Manage Node.js versions with [fnm](https://github.com/Schniz/fnm) (Fast Node Manager — much faster than `nvm`):
+  - `winget install Schniz.fnm`
+  - `fnm install --lts`
+  - `fnm default lts-latest`
+  - Auto-switching via `.nvmrc` / `.node-version` is wired up in [Microsoft.PowerShell_profile.ps1](Microsoft.PowerShell_profile.ps1) (`fnm env --use-on-cd --shell powershell`)
+- Use [pnpm](https://pnpm.io/) for faster, disk-efficient installs:
+  - `winget install pnpm.pnpm`
+
+## Useful CLI & Dev Tools
+
+### CLI Utilities
+
+| Tool | Purpose | Install |
+| --- | --- | --- |
+| **ripgrep** (`rg`) | Blazing-fast recursive text search | `winget install BurntSushi.ripgrep.MSVC` |
+| **fd** | Fast, user-friendly alternative to `find` | `winget install sharkdp.fd` |
+| **FFmpeg** | Audio/video conversion & compression (required by `scripts/compress.ps1`) | `winget install Gyan.FFmpeg` |
+| **ImageMagick** | CLI image manipulation & conversion | `winget install ImageMagick.ImageMagick` |
+| **mkcert** | Locally-trusted TLS certificates for dev | `winget install FiloSottile.mkcert` |
+| **Pandoc** | Universal document converter | `winget install JohnMacFarlane.Pandoc` |
+| **scrcpy** | Mirror and control Android devices over USB/TCP | `winget install Genymobile.scrcpy` |
+
+### Desktop & Dev Apps
+
+| App | Purpose | Install |
+| --- | --- | --- |
+| **Bruno** | Fast, open-source, Git-friendly API client | `winget install Bruno.Bruno` |
+| **HTTP Toolkit** | Intercept, inspect, and mock HTTP(S) traffic | `winget install HTTPToolKit.HTTPToolKit` |
+| **WizTree** | Instant disk space analyzer | `winget install AntibodySoftware.WizTree` |
+| **WinMerge** | Visual file and folder diff/merge tool | `winget install WinMerge.WinMerge` |
+| **7-Zip** | Lightweight archive manager | `winget install 7zip.7zip` |
+| **Obsidian** | Local-first Markdown knowledge base | `winget install Obsidian.Obsidian` |
+| **OBS Studio** | Screen recording and streaming | `winget install OBSProject.OBSStudio` |
 
 ## Utilities & Scripts
 
