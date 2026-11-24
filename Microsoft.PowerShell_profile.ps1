@@ -53,14 +53,14 @@ Register-ArgumentCompleter -Native -CommandName ssh, scp, sftp -ScriptBlock {
   if (-not (Test-Path $sshConfig)) { return }
 
   Select-String -Path $sshConfig -Pattern '(?<=^Host ).*' -AllMatches |
-    ForEach-Object { $_.Matches.Value -split '\s+' } |
-    Where-Object { $_ -and $_ -notmatch '[*?]' -and $_ -like "${wordToComplete}*" } |
-    Sort-Object -Unique |
-    ForEach-Object {
-      [System.Management.Automation.CompletionResult]::new(
-        $_, $_, [System.Management.Automation.CompletionResultType]::ParameterValue, $_
-      )
-    }
+  ForEach-Object { $_.Matches.Value -split '\s+' } |
+  Where-Object { $_ -and $_ -notmatch '[*?]' -and $_ -like "${wordToComplete}*" } |
+  Sort-Object -Unique |
+  ForEach-Object {
+    [System.Management.Automation.CompletionResult]::new(
+      $_, $_, [System.Management.Automation.CompletionResultType]::ParameterValue, $_
+    )
+  }
 }
 
 # Create a symbolic link
@@ -112,11 +112,11 @@ function Prune-LocalBranches {
   Remove-Job -Job $pruneJob
 
   $goneBranches = git branch -vv |
-    Select-String ': gone]' |
-    ForEach-Object { $_.ToString().Trim().TrimStart('*').Trim().Split(' ')[0] }
+  Select-String ': gone]' |
+  ForEach-Object { $_.ToString().Trim().TrimStart('*').Trim().Split(' ')[0] }
 
   $mergedBranches = git branch --merged |
-    ForEach-Object { $_.Trim().TrimStart('*').Trim() }
+  ForEach-Object { $_.Trim().TrimStart('*').Trim() }
 
   foreach ($branch in $goneBranches) {
     $isMerged = $mergedBranches -contains $branch

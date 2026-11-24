@@ -188,27 +188,28 @@ You will probably need to restart your terminal (or sign out/in) after installin
 
 ### CLI Utilities
 
-| Tool | Purpose | Install |
-| --- | --- | --- |
-| **ripgrep** (`rg`) | Blazing-fast recursive text search | `winget install BurntSushi.ripgrep.MSVC` |
-| **fd** | Fast, user-friendly alternative to `find` | `winget install sharkdp.fd` |
-| **FFmpeg** | Audio/video conversion & compression (required by `scripts/compress.ps1`) | `winget install Gyan.FFmpeg` |
-| **ImageMagick** | CLI image manipulation & conversion | `winget install ImageMagick.ImageMagick` |
-| **mkcert** | Locally-trusted TLS certificates for dev | `winget install FiloSottile.mkcert` |
-| **Pandoc** | Universal document converter | `winget install JohnMacFarlane.Pandoc` |
-| **scrcpy** | Mirror and control Android devices over USB/TCP | `winget install Genymobile.scrcpy` |
+| Tool               | Purpose                                                                   | Install                                  |
+| ------------------ | ------------------------------------------------------------------------- | ---------------------------------------- |
+| **ripgrep** (`rg`) | Blazing-fast recursive text search                                        | `winget install BurntSushi.ripgrep.MSVC` |
+| **fd**             | Fast, user-friendly alternative to `find`                                 | `winget install sharkdp.fd`              |
+| **sd**             | Fast, user-friendly alternative to `sed`                                  | `winget install chmln.sd`                |
+| **FFmpeg**         | Audio/video conversion & compression (required by `scripts/compress.ps1`) | `winget install Gyan.FFmpeg`             |
+| **ImageMagick**    | CLI image manipulation & conversion                                       | `winget install ImageMagick.ImageMagick` |
+| **mkcert**         | Locally-trusted TLS certificates for dev                                  | `winget install FiloSottile.mkcert`      |
+| **Pandoc**         | Universal document converter                                              | `winget install JohnMacFarlane.Pandoc`   |
+| **scrcpy**         | Mirror and control Android devices over USB/TCP                           | `winget install Genymobile.scrcpy`       |
 
 ### Desktop & Dev Apps
 
-| App | Purpose | Install |
-| --- | --- | --- |
-| **Bruno** | Fast, open-source, Git-friendly API client | `winget install Bruno.Bruno` |
-| **HTTP Toolkit** | Intercept, inspect, and mock HTTP(S) traffic | `winget install HTTPToolKit.HTTPToolKit` |
-| **WizTree** | Instant disk space analyzer | `winget install AntibodySoftware.WizTree` |
-| **WinMerge** | Visual file and folder diff/merge tool | `winget install WinMerge.WinMerge` |
-| **7-Zip** | Lightweight archive manager | `winget install 7zip.7zip` |
-| **Obsidian** | Local-first Markdown knowledge base | `winget install Obsidian.Obsidian` |
-| **OBS Studio** | Screen recording and streaming | `winget install OBSProject.OBSStudio` |
+| App              | Purpose                                      | Install                                   |
+| ---------------- | -------------------------------------------- | ----------------------------------------- |
+| **Bruno**        | Fast, open-source, Git-friendly API client   | `winget install Bruno.Bruno`              |
+| **HTTP Toolkit** | Intercept, inspect, and mock HTTP(S) traffic | `winget install HTTPToolKit.HTTPToolKit`  |
+| **WizTree**      | Instant disk space analyzer                  | `winget install AntibodySoftware.WizTree` |
+| **WinMerge**     | Visual file and folder diff/merge tool       | `winget install WinMerge.WinMerge`        |
+| **7-Zip**        | Lightweight archive manager                  | `winget install 7zip.7zip`                |
+| **Obsidian**     | Local-first Markdown knowledge base          | `winget install Obsidian.Obsidian`        |
+| **OBS Studio**   | Screen recording and streaming               | `winget install OBSProject.OBSStudio`     |
 
 ## Utilities & Scripts
 
