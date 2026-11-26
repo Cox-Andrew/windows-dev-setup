@@ -24,22 +24,134 @@ You will probably need to restart your terminal (or sign out/in) after installin
   - `Install-Module posh-git -Scope CurrentUser`
 - Allow local profile/scripts to run if needed:
   - `Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser`
-- Customise your startup script `$PROFILE` using [Microsoft.PowerShell_profile.ps1](Microsoft.PowerShell_profile.ps1):
-  - Copy it to `$PROFILE`, or symlink it from this repo (requires Developer Mode or an elevated shell):
-    ```powershell
-    New-Item -ItemType SymbolicLink -Path $PROFILE -Target "$PWD\Microsoft.PowerShell_profile.ps1"
-    ```
-  - **What's included in the profile:**
-    - **Custom prompt:** displays last-command execution time, red/green username for admin vs. standard shells, and emits OSC `9;9` so Windows Terminal tracks the current directory (enabling duplicate-pane in the same folder)
-    - **Integrations:** `posh-git` tab completion, `fnm` auto-switching on `cd`, SSH host autocomplete from `~\.ssh\config`, and `Ctrl+D` to exit
-    - **Helpers & aliases:**
-      - `cwd` (`Copy-Path`) — copy current working directory to clipboard
-      - `rmrf` (`Remove-Force`) — recursive force delete
-      - `prune` (`Prune-LocalBranches`) — fetches, prunes, and interactively deletes local branches whose remote is gone
-      - `New-Link <target> <link>` — quick symlink helper
-      - `nano` — exposes Git for Windows' bundled `nano.exe`
-      - `Move-ScreenshotToPhone` — pushes your latest Windows screenshot to an Android device over ADB
-    - **Roaming / network-drive Documents workaround:** automatically redirects `PSModulePath` to `%LOCALAPPDATA%\PowerShell\Modules` if a UNC path (`\\*`) is detected, avoiding slow module loads on network-backed profiles
+- Customise your startup script with the [profile snippets](#profile-snippets) below (`notepad $PROFILE` or `code $PROFILE` to open it)
+
+### Profile snippets
+
+Paste whichever parts you want into your `$PROFILE`:
+
+- **Integrations:** `posh-git` tab completion, `fnm` auto-switching on `cd`, and `Ctrl+D` to exit
+- **Custom prompt:** last-command execution time, red/green username for admin vs. standard shells, and OSC `9;9` so Windows Terminal tracks the current directory (enabling duplicate-pane in the same folder)
+- **SSH host autocomplete** for `ssh`/`scp`/`sftp` from `~\.ssh\config`
+- **Helpers:**
+  - `cwd` copies the current directory to the clipboard
+  - `rmrf` force-deletes recursively
+  - `prune` fetches, prunes, and interactively deletes local branches whose remote is gone
+
+```powershell
+# --- Integrations ---------------------------------------------------------
+
+# Git tab completion (install via: Install-Module posh-git -Scope CurrentUser)
+Import-Module posh-git -ErrorAction SilentlyContinue
+
+# Fast Node Manager (fnm) with auto-switching on cd
+if (Get-Command fnm -ErrorAction SilentlyContinue) {
+  fnm env --use-on-cd --shell powershell | Out-String | Invoke-Expression
+}
+
+# Exit with Ctrl+D (Unix-style)
+Set-PSReadLineKeyHandler -Chord Ctrl+d -Function DeleteCharOrExit
+
+# --- Prompt ---------------------------------------------------------------
+
+$RED = "`e[91m"
+$GREEN = "`e[92m"
+$CYAN = "`e[96m"
+$CLEAR = "`e[0m"
+
+$currentPrincipal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
+$global:isAdmin = $currentPrincipal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+
+function prompt {
+  # Execution time of the last command
+  $lastCommand = Get-History -Count 1
+  if ($lastCommand -and $lastCommand.Id -ne $global:LastPromptId) {
+    $elapsed = $lastCommand.EndExecutionTime - $lastCommand.StartExecutionTime
+    Write-Host -NoNewline "[$($elapsed.TotalSeconds.ToString('N3'))s] " -ForegroundColor Gray
+    $global:LastPromptId = $lastCommand.Id
+  }
+
+  # OSC 9;9 so Windows Terminal knows the current directory (duplicate pane/tab opens here)
+  Write-Host -NoNewline "`e]9;9;$($pwd.ProviderPath)`e\"
+
+  # Red username when elevated, green otherwise
+  $userColor = if ($global:isAdmin) { $RED } else { $GREEN }
+  $dirName = if ($pwd.ToString() -eq $HOME) { "~" } else { Split-Path -Path $pwd -Leaf }
+  Write-Host -NoNewline "$userColor$env:USERNAME$CYAN@$env:COMPUTERNAME $GREEN$dirName$CLEAR$('>' * ($nestedPromptLevel + 1))"
+  return " "
+}
+
+# --- SSH host autocomplete from ~/.ssh/config -----------------------------
+
+Register-ArgumentCompleter -Native -CommandName ssh, scp, sftp -ScriptBlock {
+  param($wordToComplete, $commandAst, $cursorPosition)
+  $sshConfig = Join-Path $env:USERPROFILE '.ssh\config'
+  if (-not (Test-Path $sshConfig)) { return }
+
+  Select-String -Path $sshConfig -Pattern '(?<=^Host ).*' -AllMatches |
+  ForEach-Object { $_.Matches.Value -split '\s+' } |
+  Where-Object { $_ -and $_ -notmatch '[*?]' -and $_ -like "${wordToComplete}*" } |
+  Sort-Object -Unique |
+  ForEach-Object {
+    [System.Management.Automation.CompletionResult]::new(
+      $_, $_, [System.Management.Automation.CompletionResultType]::ParameterValue, $_
+    )
+  }
+}
+
+# --- Helpers --------------------------------------------------------------
+
+# cwd: copy working directory to clipboard
+function Copy-Path {
+  $path = Get-Location
+  $path | Set-Clipboard
+  Write-Host "Copied $GREEN$path$CLEAR to clipboard"
+}
+Set-Alias -Name cwd -Value Copy-Path
+
+# rmrf: recursive force delete
+function Remove-Force {
+  param(
+    [Parameter(ValueFromPipeline = $true, ValueFromPipelineByPropertyName = $true)]
+    [string]$path
+  )
+  if (Test-Path $path) {
+    Remove-Item @PSBoundParameters -Recurse -Force
+  }
+}
+Set-Alias -Name rmrf -Value Remove-Force
+
+# prune: interactively delete local git branches whose remote branch is gone
+function Prune-LocalBranches {
+  if ((git rev-parse --is-inside-work-tree 2>&1) -ne 'true') {
+    Write-Error "Not inside a git repository."
+    return
+  }
+
+  Write-Host "Fetching & pruning remote branches..."
+  git fetch --prune origin | Out-Null
+
+  $goneBranches = git branch -vv |
+  Select-String ': gone]' |
+  ForEach-Object { $_.ToString().Trim().TrimStart('*').Trim().Split(' ')[0] }
+
+  $mergedBranches = git branch --merged |
+  ForEach-Object { $_.Trim().TrimStart('*').Trim() }
+
+  foreach ($branch in $goneBranches) {
+    $isMerged = $mergedBranches -contains $branch
+    $statusMessage = if ($isMerged) { "$($GREEN)merged$CLEAR" } else { "$($RED)not merged$CLEAR" }
+
+    $confirmation = Read-Host "Delete local branch '$branch'? ($statusMessage) (y/n)"
+    if ($confirmation -eq 'y') {
+      if ($isMerged) { git branch -d $branch } else { git branch -D $branch }
+    } else {
+      Write-Output "Skipped branch '$branch'"
+    }
+  }
+}
+Set-Alias -Name prune -Value Prune-LocalBranches
+```
 
 ## Windows Terminal & Nerd Fonts
 
@@ -180,7 +292,7 @@ You will probably need to restart your terminal (or sign out/in) after installin
   - `winget install Schniz.fnm`
   - `fnm install --lts`
   - `fnm default lts-latest`
-  - Auto-switching via `.nvmrc` / `.node-version` is wired up in [Microsoft.PowerShell_profile.ps1](Microsoft.PowerShell_profile.ps1) (`fnm env --use-on-cd --shell powershell`)
+  - Auto-switching via `.nvmrc` / `.node-version` is wired up in the [profile snippets](#profile-snippets) (`fnm env --use-on-cd --shell powershell`)
 - Use [pnpm](https://pnpm.io/) for faster, disk-efficient installs:
   - `winget install pnpm.pnpm`
 
